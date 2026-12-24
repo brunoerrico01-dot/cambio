@@ -46,7 +46,7 @@ button:focus-visible{outline:3px solid #ffd24a}
 {
 const $=i=>document.getElementById(i), eur=$('eur'), vnd=$('vnd');
 // Tipo inicial, usado solo hasta que llega uno nuevo
-let R={rate:27889.74,date:'2026-12-23'}, last='eur', live=false;
+let R={rate:27810.18,date:'2026-12-24'}, last='eur', live=false;
 const ok=r=>r&&Number.isFinite(r.rate)&&r.rate>1000&&!isNaN(new Date(r.date));
 try{const s=JSON.parse(localStorage.getItem('cambio'));if(ok(s)&&s.date>=R.date)R=s}catch{}
 
@@ -97,25 +97,24 @@ function show(msg){
   calc();
 }
 const fz=j=>({rate:j.eur.vnd,date:j.date});
-const S=[
- ['https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/eur.min.json',fz],
+const S=()=>{const d=new Date(),v=[d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate()].join('.');return[
+ [`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${v}/v1/currencies/eur.min.json`,fz],
  ['https://latest.currency-api.pages.dev/v1/currencies/eur.min.json',fz],
+ ['https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/eur.min.json',fz],
  ['https://open.er-api.com/v6/latest/EUR',j=>({rate:j.rates.VND,date:new Date(j.time_last_update_unix*1000).toISOString().slice(0,10)})]
-];
+]};
+async function get([u,f]){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),7000);
+  try{const r=await fetch(u,{cache:'no-cache',signal:c.signal});const x=r.ok&&f(await r.json());return ok(x)?x:null}
+  catch{return null}finally{clearTimeout(t)}
+}
 let busy=false;
 async function update(){
   if(busy)return;busy=true;live=false;show('Actualizando el tipo de cambio…');
-  for(const [u,f] of S){
-    const c=new AbortController(),t=setTimeout(()=>c.abort(),7000);
-    try{
-      const r=await fetch(u,{cache:'no-cache',signal:c.signal});
-      if(!r.ok)continue;
-      const x=f(await r.json());
-      if(!ok(x)||x.date<R.date)continue;
-      R=x;live=true;
-      try{localStorage.setItem('cambio',JSON.stringify(R))}catch{}
-      break;
-    }catch{}finally{clearTimeout(t)}
+  const best=(await Promise.all(S().map(get))).reduce((a,x)=>x&&(!a||x.date>a.date)?x:a,null);
+  if(best){
+    live=true;
+    if(best.date>=R.date){R=best;try{localStorage.setItem('cambio',JSON.stringify(R))}catch{}}
   }
   busy=false;show();
 }
